@@ -46,6 +46,7 @@ CONFIG := --prefix=${TARGET_DIR} \
 	--enable-libzvbi \
 	--enable-libzimg \
 	--enable-libfdk-aac \
+	--enable-vapoursynth \
 	--enable-ffnvcodec \
 	--enable-cuda \
 	--enable-cuda-llvm \

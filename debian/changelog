@@ -1,3 +1,12 @@
+jellyfin-ffmpeg (8.1.1-5) unstable; urgency=medium
+
+  * Enable the VapourSynth demuxer (amd64 and arm64)
+  * Build VapourSynth from source against bundled zimg and system python3
+  * Ship the vapoursynth python module to dist-packages for VSScript discovery
+  * Ship an empty plugin autoload dir at lib/jellyfin-ffmpeg/lib/vapoursynth
+
+ -- Tim Eisele <tim.eisele@holidu.com>  Mon, 20 Jul 2026 13:40:16 +0200
+
 jellyfin-ffmpeg (8.1.1-4) unstable; urgency=medium
 
   * Fix broken macro place for scale_vt patch

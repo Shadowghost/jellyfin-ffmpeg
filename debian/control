@@ -60,6 +60,11 @@ Conflicts: jellyfin-ffmpeg, jellyfin-ffmpeg5, jellyfin-ffmpeg6, jellyfin-ffmpeg7
 Depends:
  ${shlibs:Depends},
  ${misc:Depends}
+Recommends:
+# --enable-vapoursynth: VSScript embeds the system Python 3 interpreter at
+# runtime to execute .vpy scripts. Recommends (not Depends) so the package
+# stays installable on systems that never use the vapoursynth demuxer.
+ python3
 Suggests:
  intel-opencl-icd [amd64],
  intel-opencl-icd-legacy [amd64]

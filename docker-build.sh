@@ -245,6 +245,62 @@ prepare_extra_common() {
     popd
     popd
 
+    # VAPOURSYNTH (enables the ffmpeg vapoursynth demuxer: `ffmpeg -i script.vpy`)
+    # Depends on zimg (built above), a Python 3 dev toolchain and Cython.
+    # Built for both amd64 (native) and arm64 (cross). configure calls
+    # AC_CANONICAL_HOST, so --host cross-compilation (via CROSS_OPT) is
+    # supported; the arm64 case just needs pkg-config pointed at the arm64
+    # multiarch dir so python-<ver>-embed and zimg resolve to the target arch.
+    # PYTHON_VERSION comes from the host interpreter (AM_PATH_PYTHON), which is
+    # correct here because host and target are the same distro release, so the
+    # Python minor version matches.
+    #
+    # Runtime discovery, the two things that actually matter:
+    #  1. Python module: VSScript embeds the system libpython and does
+    #     `import vapoursynth`. We force the compiled module into Debian's
+    #     version-independent /usr/lib/python3/dist-packages, which is always on
+    #     the system interpreter's sys.path (the .deb is built per-distro against
+    #     that distro's python3, so the cpython ABI tag matches). The module is
+    #     linked with rpath=${TARGET_DIR}/lib (from the image LDFLAGS) so it can
+    #     find libvapoursynth.so wherever it is imported from.
+    #  2. Native plugins (RIFE/RealESRGAN/TensorRT/...): the core autoloads from
+    #     the compiled-in SystemPluginDir, which for our --prefix resolves to
+    #     ${TARGET_DIR}/lib/vapoursynth (shipped empty via the .dirs file so it
+    #     exists for users to drop plugins into). Overridable at runtime with a
+    #     vapoursynth.conf pointed to by $VAPOURSYNTH_CONF_PATH.
+    pushd ${SOURCE_DIR}
+    vapoursynth_ver="R70"
+    git clone -b ${vapoursynth_ver} --depth=1 --recurse-submodules https://github.com/vapoursynth/vapoursynth.git
+    pushd vapoursynth
+    ./autogen.sh
+    # Pin the Python module install dir so its path is deterministic for the
+    # install list (overrides automake's version-specific site-packages).
+    VS_PYMODDIR="${TARGET_DIR}/lib/python3/dist-packages"
+    # For arm64, redirect pkg-config to the arm64 multiarch dirs so the
+    # embedded-python and zimg .pc files resolve to the target arch instead of
+    # the amd64 host. PKG_CONFIG_PATH (our cross-built zimg in TARGET_DIR) is
+    # still searched first and stays in effect.
+    if [[ "${ARCH}" == "arm64" ]]; then
+        VS_PKGCFG_ENV="PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig"
+    else
+        VS_PKGCFG_ENV=""
+    fi
+    # zimg is found via PKG_CONFIG_PATH, python via pkg-config python-<ver>-embed
+    env ${VS_PKGCFG_ENV} ./configure \
+        ${CROSS_OPT} \
+        --prefix=${TARGET_DIR} \
+        --disable-static \
+        --with-pic
+    make -j$(nproc)
+    make install pythondir="${VS_PYMODDIR}" pyexecdir="${VS_PYMODDIR}"
+    make install pythondir="${VS_PYMODDIR}" pyexecdir="${VS_PYMODDIR}" DESTDIR=${SOURCE_DIR}/vapoursynth
+    echo "vapoursynth${TARGET_DIR}/lib/libvapoursynth.so* usr/lib/jellyfin-ffmpeg/lib" >> ${DPKG_INSTALL_LIST}
+    echo "vapoursynth${TARGET_DIR}/lib/libvapoursynth-script.so* usr/lib/jellyfin-ffmpeg/lib" >> ${DPKG_INSTALL_LIST}
+    # Compiled Python module -> Debian's always-on-sys.path dist-packages.
+    echo "vapoursynth${VS_PYMODDIR}/vapoursynth*.so usr/lib/python3/dist-packages" >> ${DPKG_INSTALL_LIST}
+    popd
+    popd
+
     # DAV1D
     pushd ${SOURCE_DIR}
     git clone -b 1.5.3 --depth=1 https://code.videolan.org/videolan/dav1d.git
@@ -722,7 +778,7 @@ EOF
     apt-get update && apt-get dist-upgrade -y
     # Install dependencies
     ln -fs /usr/share/zoneinfo/America/Toronto /etc/localtime
-    yes | apt-get install -y -o Dpkg::Options::="--force-overwrite" -o APT::Immediate-Configure=0 gcc-${GCC_VER}-source gcc-${GCC_VER}-aarch64-linux-gnu g++-${GCC_VER}-aarch64-linux-gnu libstdc++6-arm64-cross binutils-aarch64-linux-gnu bison flex libtool gdb sharutils netbase libmpc-dev libmpfr-dev systemtap-sdt-dev autogen expect chrpath zip libc6-dev:arm64 linux-libc-dev:arm64 libgcc1:arm64 libstdc++6:arm64
+    yes | apt-get install -y -o Dpkg::Options::="--force-overwrite" -o APT::Immediate-Configure=0 gcc-${GCC_VER}-source gcc-${GCC_VER}-aarch64-linux-gnu g++-${GCC_VER}-aarch64-linux-gnu libstdc++6-arm64-cross binutils-aarch64-linux-gnu bison flex libtool gdb sharutils netbase libmpc-dev libmpfr-dev systemtap-sdt-dev autogen expect chrpath zip libc6-dev:arm64 linux-libc-dev:arm64 libgcc1:arm64 libstdc++6:arm64 libpython3-dev:arm64
     # Create symlinks for versioned toolchains
     for tool in {gcc,g++,gcc-ar,gcc-ranlib,gcc-nm}; do
         ln -sf "/usr/bin/aarch64-linux-gnu-$tool-${GCC_VER}" "/usr/bin/aarch64-linux-gnu-$tool"
